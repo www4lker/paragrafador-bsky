@@ -1,0 +1,200 @@
+import React, { useState } from 'react';
+import { Copy, Download, RotateCcw, Check } from 'lucide-react';
+
+// Função pura para limpar e segmentar o texto
+const splitText = (text, maxLen = 300, minLen = 200) => {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  const segments = [];
+  let pos = 0;
+
+  while (pos < cleaned.length) {
+    let end = Math.min(pos + maxLen, cleaned.length);
+
+    if (end < cleaned.length) {
+      let lastBreak = cleaned.lastIndexOf(' ', end);
+      if (lastBreak <= pos + minLen) {
+        lastBreak = Math.max(
+          cleaned.lastIndexOf(',', end),
+          cleaned.lastIndexOf('.', end),
+          cleaned.lastIndexOf(';', end)
+        );
+      }
+      if (lastBreak > pos + minLen) end = lastBreak;
+    }
+
+    segments.push(cleaned.slice(pos, end).trim());
+    pos = end + 1;
+  }
+
+  return segments;
+};
+
+// Função para adicionar sufixo
+const addSuffix = (segments, mode) =>
+  segments.map((seg, i) => {
+    const isLast = i === segments.length - 1;
+    if (mode === 'counter') return `${seg} ${i + 1}/${segments.length}`;
+    if (mode === 'ellipsis' && !isLast) return `${seg}...`;
+    return seg;
+  });
+
+const TextParagraphSplitter = () => {
+  const [inputText, setInputText] = useState('');
+  const [processedText, setProcessedText] = useState('');
+  const [usePostCounter, setUsePostCounter] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const charCount = inputText.length;
+  const paragraphCount = processedText ? processedText.split('\n\n').length : 0;
+
+  const processText = () => {
+    if (!inputText.trim()) return;
+    const segments = splitText(inputText);
+    const processed = addSuffix(
+      segments,
+      usePostCounter ? 'counter' : 'ellipsis'
+    ).join('\n\n');
+    setProcessedText(processed);
+  };
+
+  const copyToClipboard = async () => {
+    try {
+      await navigator.clipboard.writeText(processedText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch (err) {
+      console.error('Erro ao copiar:', err);
+    }
+  };
+
+  const downloadText = () => {
+    const file = new Blob([processedText], { type: 'text/plain' });
+    const element = document.createElement('a');
+    element.href = URL.createObjectURL(file);
+    element.download = 'texto_processado.txt';
+    document.body.appendChild(element);
+    element.click();
+    document.body.removeChild(element);
+  };
+
+  const resetText = () => {
+    setInputText('');
+    setProcessedText('');
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto p-6 bg-gray-50 min-h-screen">
+      <div className="bg-white rounded-lg shadow-lg p-8">
+        <h1 className="text-2xl font-bold text-gray-800 mb-6 text-center">
+          Paragrafador para Bluesky
+        </h1>
+
+        <div className="grid lg:grid-cols-2 gap-6">
+          {/* Entrada */}
+          <div className="space-y-4">
+            <div className="flex justify-between items-center">
+              <h2 className="text-lg font-semibold text-gray-700">Texto Original</h2>
+              <div className="text-sm text-gray-500">{charCount.toLocaleString()} caracteres</div>
+            </div>
+
+            {/* Alternância de sufixo */}
+            <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border">
+              <span className="text-sm font-medium text-gray-700">Sufixo:</span>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <span className={`text-sm ${!usePostCounter ? 'text-blue-600 font-medium' : 'text-gray-500'}`}>
+                  Reticências (...)
+                </span>
+                <div className="relative">
+                  <input
+                    type="checkbox"
+                    checked={usePostCounter}
+                    onChange={(e) => setUsePostCounter(e.target.checked)}
+                    className="sr-only"
+                  />
+                  <div className={`w-12 h-6 rounded-full transition-colors ${usePostCounter ? 'bg-blue-600' : 'bg-gray-300'}`}>
+                    <div className={`w-5 h-5 bg-white rounded-full shadow-md transform transition-transform duration-200 ${usePostCounter ? 'translate-x-6' : 'translate-x-0.5'} translate-y-0.5`} />
+                  </div>
+                </div>
+                <span className={`text-sm ${usePostCounter ? 'text-blue-600 font-medium' : 'text-gray-500'}`}>
+                  Contador (1/5)
+                </span>
+              </label>
+            </div>
+
+            <textarea
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder="Cole aqui o texto que deseja dividir em parágrafos..."
+              className="w-full h-96 p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none font-mono text-sm"
+            />
+
+            <div className="flex gap-3">
+              <button
+                onClick={processText}
+                disabled={!inputText.trim()}
+                className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white px-4 py-2 rounded-lg font-medium transition-colors"
+              >
+                Processar Texto
+              </button>
+              <button
+                onClick={resetText}
+                className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg transition-colors"
+                title="Limpar tudo"
+              >
+                <RotateCcw size={18} />
+              </button>
+            </div>
+          </div>
+
+          {/* Saída */}
+          <div className="space-y-4">
+            <div className="flex justify-between items-center">
+              <h2 className="text-lg font-semibold text-gray-700">Texto Processado</h2>
+              <div className="text-sm text-gray-500">{paragraphCount} parágrafos</div>
+            </div>
+
+            <textarea
+              value={processedText}
+              readOnly
+              placeholder="O texto processado aparecerá aqui..."
+              className="w-full h-96 p-4 border border-gray-300 rounded-lg bg-gray-50 font-mono text-sm resize-none"
+            />
+
+            <div className="flex gap-3">
+              <button
+                onClick={copyToClipboard}
+                disabled={!processedText}
+                className="flex-1 bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
+              >
+                {copied ? <Check size={16} /> : <Copy size={16} />}
+                {copied ? 'Copiado!' : 'Copiar Resultado'}
+              </button>
+              <button
+                onClick={downloadText}
+                disabled={!processedText}
+                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-300 text-white rounded-lg transition-colors"
+                title="Download como arquivo"
+              >
+                <Download size={18} />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Painel de informação */}
+        <div className="mt-8 p-4 bg-blue-50 rounded-lg">
+          <h3 className="font-semibold text-blue-800 mb-2">Como funciona:</h3>
+          <ul className="text-sm text-blue-700 space-y-1">
+            <li>• Divide o texto em segmentos de 250-300 caracteres</li>
+            <li>• Procura quebras naturais em espaços ou pontuação</li>
+            <li>• <strong>Reticências:</strong> adiciona "..." ao final (exceto no último)</li>
+            <li>• <strong>Contador:</strong> adiciona numeração (1/5, 2/5, etc.)</li>
+            <li>• Mantém integridade das palavras</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default TextParagraphSplitter;
